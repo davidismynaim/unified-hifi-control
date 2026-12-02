@@ -45,6 +45,12 @@ pub struct RoonSwimPayload {
     pub sample_rate: Option<u32>,
     pub bit_depth: Option<u8>,
     pub release_year: Option<i32>,
+    /// Zone repeat mode: "off", "all" (repeat queue) or "one" (repeat track).
+    /// Anything else (or absent, from an older sidecar) means unknown.
+    #[serde(default)]
+    pub repeat: Option<String>,
+    #[serde(default)]
+    pub shuffle: Option<bool>,
     #[serde(default)]
     pub updated_at: Option<String>,
 }
@@ -58,6 +64,9 @@ pub struct NowPlayingExtras {
     pub next_track_none: bool,
     pub album_year: Option<i32>,
     pub bit_info: Option<String>,
+    /// "off" / "all" / "one"; `None` when unknown (the knob hides the icon).
+    pub repeat: Option<String>,
+    pub shuffle: Option<bool>,
 }
 
 impl RoonSwimPayload {
@@ -89,6 +98,11 @@ impl RoonSwimPayload {
             next_track_none: !has_next && self.next_none,
             album_year: self.release_year.filter(|y| *y > 0),
             bit_info: self.bit_info(),
+            repeat: self
+                .repeat
+                .clone()
+                .filter(|r| matches!(r.as_str(), "off" | "all" | "one")),
+            shuffle: self.shuffle,
         }
     }
 
@@ -211,6 +225,20 @@ mod tests {
 
         p.sample_rate = Some(44_100);
         assert_eq!(p.bit_info().as_deref(), Some("24-bit / 44.1kHz"));
+    }
+
+    #[test]
+    fn repeat_and_shuffle_pass_through_for_same_track() {
+        let mut p = RoonSwimPayload::default();
+        p.current_title = Some("Dreams".into());
+        p.repeat = Some("one".into());
+        p.shuffle = Some(true);
+        let e = p.extras_for("Dreams");
+        assert_eq!(e.repeat.as_deref(), Some("one"));
+        assert_eq!(e.shuffle, Some(true));
+        p.repeat = Some("unknown".into());
+        assert_eq!(p.extras_for("Dreams").repeat, None);
+        assert_eq!(p.extras_for("Other").shuffle, None);
     }
 
     #[test]
