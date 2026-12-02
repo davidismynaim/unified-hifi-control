@@ -252,6 +252,13 @@ pub struct NowPlayingResponse {
     /// nothing is coming next; the knob shows "Nothing". Absent means unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_track_none: Option<bool>,
+    /// Zone repeat mode from the sidecar: "off", "all" (queue) or "one"
+    /// (track). Omitted when unknown; the knob then shows no repeat icon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<String>,
+    /// Shuffle on/off from the sidecar. Omitted when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
 }
 
 /// Helper to build zone info list for error responses
@@ -479,6 +486,8 @@ pub async fn knob_now_playing_handler(
         album_year: extras.album_year,
         bit_info: extras.bit_info,
         next_track_none: extras.next_track_none.then_some(true),
+        repeat: extras.repeat,
+        shuffle: extras.shuffle,
     }))
 }
 
