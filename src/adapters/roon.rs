@@ -1017,6 +1017,9 @@ pub struct RoonStatus {
     pub zone_count: usize,
 }
 
+/// What `queue_reader` is re-triggered on: track title, queue remaining, shuffle, repeat.
+type QueueSignature = (Option<String>, i64, bool, roon_api::transport::Repeat);
+
 /// Internal state
 #[derive(Default)]
 struct RoonState {
@@ -1037,7 +1040,8 @@ struct RoonState {
     queue_next: HashMap<String, QueueNextEntry>,
     /// (playing title, queue_items_remaining) each zone had when its queue was last requested,
     /// so a queue is read again only when one of them changes.
-    queue_signature: HashMap<String, (Option<String>, i64)>,
+    /// (track, queue remaining, shuffle, repeat): any change re-reads the zone's queue.
+    queue_signature: HashMap<String, QueueSignature>,
     /// The one queue subscription in flight. The fork keeps a single queue-subscription slot,
     /// so reads are strictly one at a time; the event loop completes this with the Core's answer.
     pending_queue: Option<(String, oneshot::Sender<Vec<QueueItem>>)>,
@@ -5140,12 +5144,15 @@ async fn run_roon_loop(
                                 complete_zones.push(roon_zone_to_bus_zone(&converted));
                             }
 
-                            // A new track, or a change to how much is queued, means the zone's
-                            // next track may have changed: have its real queue read again.
+                            // A new track, a change to how much is queued, or shuffle/repeat being
+                            // toggled (Roon reorders the queue) means the zone's next track may have
+                            // changed: have its real queue read again.
                             if zone.now_playing.is_some() {
                                 let signature = (
                                     zone.now_playing.as_ref().map(|n| n.three_line.line1.clone()),
                                     zone.queue_items_remaining,
+                                    zone.settings.shuffle,
+                                    zone.settings.repeat.clone(),
                                 );
                                 if s.queue_signature.get(&zone.zone_id) != Some(&signature) {
                                     s.queue_signature.insert(zone.zone_id.clone(), signature);
